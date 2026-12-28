@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useStore, fmtPKR, uid, num, todayISO, offsetDate, nextNumber, postJournal, logActivity, isValidIMEI, downloadFile, toCSV, type Repair, type IMEI } from '../lib/store';
 import { Badge, Field, Modal, PageHead, statusTone } from '../components/ui';
+import { useUnsavedGuard } from '../lib/runtime';
 
 /* ---------------- REPAIRS ---------------- */
 const FLOW = ['Received', 'Inspection', 'Estimate', 'Customer Approval', 'In Progress', 'Quality Check', 'Ready', 'Delivered'];
@@ -311,6 +312,7 @@ export function ExchangePage() {
   const [f, setF] = useState({ customerName: '', oldDevice: '', imei: '', pta: 'Approved', batteryHealth: 85, condition: 'Good', valuation: 0, newProduct: '', newPrice: 0 });
   const [err, setErr] = useState(''); const [ok, setOk] = useState('');
   const diff = num(f.newPrice) - num(f.valuation);
+  useUnsavedGuard('unsaved-exchange', Boolean(f.customerName.trim() || f.oldDevice.trim() || f.imei.trim()), 'Unsaved trade-in form');
 
   const submit = () => {
     setErr(''); setOk('');
