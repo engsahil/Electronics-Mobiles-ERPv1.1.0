@@ -2,12 +2,13 @@
   "name": "servixa-erp",
   "private": true,
   "version": "1.1.0",
-  "description": "Servixa Electronics ERP — frontend-only edition (no backend, no database) for Vercel deployment",
+  "description": "Servixa Electronics ERP — online-only edition with automatic Vercel updates and server-controlled remote pause/resume",
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc -b && vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 4173"
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "test": "node --test tests/*.test.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

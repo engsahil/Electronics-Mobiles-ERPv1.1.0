@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useId, useState } from 'react';
+import { useUnsavedGuard } from '../lib/runtime';
 
 /* Inline SVG icon set (stroke style, consistent 24px grid) — no emoji, no external libs */
 const P: Record<string, string[]> = {
@@ -51,11 +52,14 @@ export function statusTone(s: string): string {
 }
 
 export function Modal({ title, onClose, children, foot, wide }: { title: string; onClose: () => void; children: React.ReactNode; foot?: React.ReactNode; wide?: boolean }) {
+  const modalId = useId();
+  const [dirty, setDirty] = useState(false);
+  useUnsavedGuard(`modal-${modalId}`, dirty, `Unsaved changes in "${title}"`);
   return (
     <div className="modal-back" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
       <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-modal="true">
         <div className="modal-head"><h2>{title}</h2><button className="x-btn" onClick={onClose} aria-label="Close">✕</button></div>
-        <div className="modal-body">{children}</div>
+        <div className="modal-body" onInput={() => { if (!dirty) setDirty(true); }}>{children}</div>
         {foot && <div className="modal-foot">{foot}</div>}
       </div>
     </div>

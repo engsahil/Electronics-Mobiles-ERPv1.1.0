@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useStore, fmtPKR, uid, num, todayISO, nextNumber, postJournal, addStockMove, logActivity, cashAccountFor, isValidIMEI, luhnImei, downloadFile, toCSV, type Product, type Sale } from '../lib/store';
 import { Badge, Field, Modal, PageHead, statusTone, Icon } from '../components/ui';
+import { useUnsavedGuard } from '../lib/runtime';
 
 interface CartLine { productId: string; name: string; qty: number; price: number; cost: number; trackImei: boolean; imei: string; }
 const METHODS = ['Cash', 'Bank', 'Card', 'JazzCash', 'Easypaisa', 'Credit'];
@@ -19,6 +20,7 @@ export function SalesPage() {
   const [lastSale, setLastSale] = useState<Sale | null>(null);
   const [detail, setDetail] = useState<Sale | null>(null);
   const scanRef = useRef<HTMLInputElement>(null);
+  useUnsavedGuard('active-sale', cart.length > 0, 'Active POS sale in progress');
 
   const customer = db.customers.find(c => c.id === customerId);
   const subtotal = cart.reduce((a, l) => a + l.price * l.qty, 0);

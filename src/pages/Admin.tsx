@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { useStore, fmtPKR, uid, num, todayISO, postJournal, logActivity, hashLocal, downloadFile, toCSV, countDemoData, type DemoSummary } from '../lib/store';
 import { Badge, Field, Modal, PageHead, statusTone } from '../components/ui';
+import { useRuntime } from '../lib/runtime';
 
 const COA = [
   { code: '1000', name: 'Cash in Hand', type: 'Asset' }, { code: '1010', name: 'Bank Account', type: 'Asset' },
@@ -229,9 +230,14 @@ export function BranchesPage() {
 /* ---------------- SETTINGS ---------------- */
 export function SettingsPage() {
   const { db, mutate, importDB, loadDemoData, removeDemoData, clearAllBusinessData, currentUser } = useStore();
+  const { remoteStatus, currentVersion, availableVersion, checking, checkNow, updateRemoteStatus } = useRuntime();
   const actor = currentUser?.name || 'Owner';
   const [biz, setBiz] = useState({ ...db.business });
   const [saved, setSaved] = useState('');
+  const [adminSecret, setAdminSecret] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
+  const [statusBusy, setStatusBusy] = useState(false);
+  const [statusErr, setStatusErr] = useState('');
   const [demoDialog, setDemoDialog] = useState<null | 'load' | 'remove' | 'clear1' | 'clear2'>(null);
   const [clearPhrase, setClearPhrase] = useState('');
   const [clearPassword, setClearPassword] = useState('');
@@ -301,16 +307,71 @@ export function SettingsPage() {
               <Field label="Address" span><input className="inp" value={biz.address} onChange={e => setBiz({ ...biz, address: e.target.value })} /></Field>
             </div>
             <button className="btn primary" style={{ marginTop: 14 }} onClick={saveBiz}>Save Profile</button>
-            <p className="small muted" style={{ marginTop: 10 }}>Currency: <b>PKR</b> · Timezone: Asia/Karachi · Version: <b>1.1.0</b></p>
+            <p className="small muted" style={{ marginTop: 10 }}>Currency: <b>PKR</b> · Timezone: Asia/Karachi · Build: <b className="num">{currentVersion}</b>{availableVersion ? <> · <span style={{ color: 'var(--accent2)', fontWeight: 700 }}>Update ready ({availableVersion})</span></> : null}</p>
           </div>
 
           <div className="card">
-            <h2 style={{ marginBottom: 6 }}>Application Availability (this browser)</h2>
-            <p className="small muted" style={{ marginBottom: 12, lineHeight: 1.6 }}>Applies to this browser only.</p>
-            <div className="tabs">
-              {['Published', 'Paused', 'Maintenance'].map(s => <button key={s} className={'tab' + (db.appStatus === s ? ' active' : '')} onClick={() => mutate(d => { d.appStatus = s; logActivity(d, 'Availability changed', s, actor); })}>{s}</button>)}
+            <div className="card-head" style={{ marginBottom: 8 }}>
+              <div>
+                <h2>Remote Application Status</h2>
+                <p className="small muted" style={{ marginTop: 3 }}>Server-controlled across all connected browsers (no redeploy required).</p>
+              </div>
+              <button className="btn sm" onClick={() => void checkNow({ includeVersion: true })} disabled={checking}>
+                {checking ? 'Checking…' : 'Refresh'}
+              </button>
             </div>
-            <p style={{ marginTop: 12 }}><Badge tone={db.appStatus === 'Published' ? 'green' : db.appStatus === 'Paused' ? 'red' : 'amber'}>{db.appStatus}</Badge></p>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+              <Badge tone={remoteStatus.status === 'ACTIVE' ? 'green' : 'red'}>{remoteStatus.status}</Badge>
+              <span className="small muted">
+                {remoteStatus.configured ? 'Connected to server status store' : 'Server store not yet connected (defaulting to ACTIVE)'}
+              </span>
+            </div>
+            {!remoteStatus.configured && (
+              <div className="err" style={{ marginBottom: 12 }}>
+                Connect Vercel KV / Upstash Redis (<code>KV_REST_API_URL</code>, <code>KV_REST_API_TOKEN</code>) and set <code>ADMIN_CONTROL_SECRET</code> in Vercel Environment Variables to enable persistent remote pause/resume.
+              </div>
+            )}
+            {statusErr && <div className="err" style={{ marginBottom: 12 }}>{statusErr}</div>}
+            {isOwner ? (
+              <>
+                <div className="form-grid">
+                  <Field label="Admin Control Secret (not saved)">
+                    <input className="inp" type="password" autoComplete="off" value={adminSecret} onChange={e => setAdminSecret(e.target.value)} placeholder="Server ADMIN_CONTROL_SECRET" />
+                  </Field>
+                  <Field label="Message when paused (optional)">
+                    <input className="inp" maxLength={240} value={statusMessage} onChange={e => setStatusMessage(e.target.value)} placeholder="Scheduled maintenance…" />
+                  </Field>
+                </div>
+                <div style={{ display: 'flex', gap: 10, marginTop: 12, flexWrap: 'wrap' }}>
+                  <button
+                    className="btn sm danger"
+                    disabled={statusBusy || !adminSecret.trim() || remoteStatus.status === 'PAUSED'}
+                    onClick={async () => {
+                      setStatusBusy(true); setStatusErr('');
+                      const res = await updateRemoteStatus({ secret: adminSecret.trim(), status: 'PAUSED', message: statusMessage, updatedBy: actor });
+                      setStatusBusy(false);
+                      setAdminSecret('');
+                      if (!res.ok) setStatusErr(res.error);
+                      else setSaved('Application paused globally for all connected browsers.');
+                    }}
+                  >Pause Application</button>
+                  <button
+                    className="btn sm primary"
+                    disabled={statusBusy || !adminSecret.trim() || remoteStatus.status === 'ACTIVE'}
+                    onClick={async () => {
+                      setStatusBusy(true); setStatusErr('');
+                      const res = await updateRemoteStatus({ secret: adminSecret.trim(), status: 'ACTIVE', message: '', updatedBy: actor });
+                      setStatusBusy(false);
+                      setAdminSecret('');
+                      if (!res.ok) setStatusErr(res.error);
+                      else setSaved('Application resumed globally for all connected browsers.');
+                    }}
+                  >Resume Application</button>
+                </div>
+              </>
+            ) : (
+              <p className="small muted">Only the Owner can change remote application status. Changes require the server-side Admin Control Secret.</p>
+            )}
           </div>
 
           <div className="card">
@@ -330,7 +391,7 @@ export function SettingsPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div className="card">
             <h2 style={{ marginBottom: 6 }}>Backup & Restore</h2>
-            <p className="small muted" style={{ marginBottom: 14, lineHeight: 1.6 }}>Data is stored in this browser. Download a backup before clearing or restoring.</p>
+            <p className="small muted" style={{ marginBottom: 14, lineHeight: 1.6 }}>Existing business records remain in legacy browser storage until a centralized database (ADR-001) is provisioned. Download a JSON backup before migration or clearing.</p>
             {importErr && <div className="err" style={{ marginBottom: 10 }}>{importErr}</div>}
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <button className="btn primary" onClick={backup}>Download Backup (JSON)</button>

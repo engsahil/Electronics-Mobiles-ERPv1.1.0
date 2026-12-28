@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useStore, fmtPKR, uid, num, todayISO, nextNumber, postJournal, addStockMove, logActivity, isValidIMEI } from '../lib/store';
 import { Badge, Field, Modal, PageHead, statusTone } from '../components/ui';
+import { useUnsavedGuard } from '../lib/runtime';
 import type { Supplier } from '../lib/store';
 
 export function PurchasesPage() {
@@ -16,6 +17,7 @@ export function PurchasesPage() {
   const [err, setErr] = useState('');
   const [ok, setOk] = useState('');
   const [editingSupplier, setEditingSupplier] = useState<Supplier | null>(null);
+  useUnsavedGuard('unsaved-purchase', Boolean(imeiText.trim() || productId || paidNow > 0), 'Unsaved purchase entry');
 
   const product = db.products.find(p => p.id === productId);
   const total = num(qty) * num(cost || product?.cost || 0);

@@ -2,8 +2,13 @@ import React, { createContext, useContext, useEffect, useMemo, useState } from '
 
 /* ============================================================================
    SERVIXA DATA LAYER
-   Owner decision (ADR-002, 2026-12-27): NO backend, NO database.
-   Persistence = browser localStorage via a repository-style adapter.
+   Owner decision (ADR-002, 2026-12-27): NO backend, NO database provisioned yet.
+   Legacy persistence: browser localStorage is retained temporarily so existing
+   business records are NEVER lost before a centralized database (ADR-001) is
+   provisioned and backups are migrated.
+   NOTE: Remote pause/resume, online connectivity, and deployment version checks
+   do NOT use localStorage or IndexedDB — they are served authoritatively from
+   the backend (/api/status, /api/admin/status, /version.json).
    Consequences (documented honestly in README/ADR):
    - Data lives only in this browser/build. It is NOT shared across devices,
      users, or branches, and cannot sync in real time.

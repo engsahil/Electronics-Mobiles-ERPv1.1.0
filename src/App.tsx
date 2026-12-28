@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { StoreProvider, useStore, hashLocal, SESSION_KEY, fmtPKR } from './lib/store';
+import { RuntimeProvider, UpdateBanner } from './lib/runtime';
 import { Icon } from './components/ui';
 import { BrandMark } from './components/Brand';
 import { Dashboard } from './pages/Dashboard';
@@ -62,7 +63,7 @@ function LegalPage({ kind }: { kind: LegalKind }) {
       <h2>4. Hosting and fonts</h2>
       <p>When deployed, the static application files are served by your hosting provider (Vercel in the reference deployment). Hosting providers ordinarily process technical request logs such as IP address, browser type and requested URL for security and delivery purposes. The interface loads Outfit and Lato fonts from Google Fonts; your browser sends its IP address to Google in connection with that request.</p>
       <h2>5. Cookies and tracking</h2>
-      <p>This edition does not use advertising cookies or analytics tracking cookies. The browser may use storage mechanisms described above for local operation and PWA caching of static files.</p>
+      <p>This edition does not use advertising cookies, analytics tracking cookies, service workers, or offline PWA caching. It operates as an online-only web application and uses browser storage only as noted above for existing local records and sign-in session persistence.</p>
       <h2>6. Export and deletion</h2>
       <p>You may export your data at any time from Settings → Backup or Reports. You may delete business data from Settings → Clear All Data. Clearing browser site data also removes the local workspace. Retain backups where you have independent legal or tax obligations.</p>
       <h2>7. Security limitations</h2>
@@ -257,8 +258,7 @@ function Shell() {
           </div>
         </header>
 
-        {db.appStatus === 'Maintenance' && <div className="status-banner maint"><span><b>Maintenance mode (this browser):</b> data entry continues locally — back up before any maintenance window.</span><button className="btn sm" onClick={() => go('settings')}>Settings</button></div>}
-        {db.appStatus === 'Paused' && <div className="status-banner paused"><span><b>Paused (this browser):</b> the owner paused this workspace. You can still review records; resume in Settings.</span><button className="btn sm" onClick={() => go('settings')}>Settings</button></div>}
+        <UpdateBanner />
 
         <main className="content">
           {page === 'dashboard' && <Dashboard go={go} />}
@@ -291,5 +291,11 @@ function Root() {
 export default function App() {
   const legal = currentLegalRoute();
   if (legal) return <LegalPage kind={legal} />;
-  return <StoreProvider><Root /></StoreProvider>;
+  return (
+    <RuntimeProvider>
+      <StoreProvider>
+        <Root />
+      </StoreProvider>
+    </RuntimeProvider>
+  );
 }

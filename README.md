@@ -5,14 +5,26 @@ A complete electronics & mobile retail ERP + POS: products, inventory, IMEI/seri
 purchases, POS billing, customers, suppliers, repairs, warranty, installments,
 exchange/trade-in, double-entry accounting, reports, employees, branches and settings.
 
-> ## Owner architecture decision (ADR-002): frontend-only — no backend, no database
-> This edition runs entirely in the browser. Business data is stored in `localStorage`
-> on the device/browser used, so it does **not** sync between devices, users or branches.
-> Login is a local gate, not server security. Use **Settings → Backup** regularly.
-> The data layer (`src/lib/store.tsx`) is repository-shaped, so a future approved
-> backend (see `docs/ARCHITECTURE_DECISION.md`, ADR-001) can replace the local adapter
-> without rewriting the UI. This edition must not be represented as a production
-> multi-user ERP.
+> ## Architecture & storage status (v1.1.0 online-only upgrade)
+> - **Online-only shell:** PWA manifest, Add to Home Screen metadata, service worker,
+>   and offline caching have been removed. Existing users' old service workers and
+>   `servixa-*` Cache Storage entries are automatically unregistered/cleared on load.
+>   An active internet and backend connection is required; if unreachable, a connection
+>   error screen is shown without falling back to offline mode.
+> - **Automatic deployment updates:** Each production build emits `/version.json`
+>   (with `no-store` cache headers via `vercel.json`). Open tabs check for new releases
+>   automatically and reload cleanly when idle — active POS sales and unsaved edits are
+>   protected from interruption.
+> - **Centralized remote Pause / Resume:** `/api/status` and `/api/admin/status`
+>   provide authoritative server-side `ACTIVE` / `PAUSED` control backed by Vercel KV
+>   or Upstash Redis (`KV_REST_API_*` / `UPSTASH_REDIS_REST_*`) and protected by
+>   `ADMIN_CONTROL_SECRET` (Bearer token, constant-time verification).
+> - **Legacy business-data persistence (ADR-002 → ADR-001 migration pending):** No
+>   centralized business database (`DATABASE_URL`) is provisioned in this repository yet.
+>   To avoid deleting existing customer/business records, `src/lib/store.tsx` retains
+>   its legacy `localStorage` adapter temporarily. It is **never** used for pause/resume
+>   or version checks. Export a JSON backup from **Settings → Backup & Restore** before
+>   migrating to a centralized Postgres database (see `docs/ARCHITECTURE_DECISION.md`, ADR-001).
 
 ## First run — empty workspace
 A fresh installation starts **empty**: no demo products, customers, sales, IMEIs,
@@ -42,7 +54,7 @@ In **Settings → Data Management**:
   account, business profile, branch definitions and configuration. The operation is
   verified (all business tables empty) before the new state is saved.
 
-## Brand identity & PWA
+## Brand identity
 The Servixa symbol is an original, text-free geometric mark: four focus brackets
 around a hollow diamond (electronics + service focus). One geometry is used for every
 variation in `public/branding/`:
@@ -52,8 +64,8 @@ variation in `public/branding/`:
   `icon-192.png`, `icon-512.png`
 - Inline `BrandMark` component (`src/components/Brand.tsx`) mirrors the same geometry
   for the sidebar, login, legal pages, loading splash and a subtle dashboard watermark.
-- `public/manifest.webmanifest` + `public/sw.js` provide PWA install metadata and a
-  static-shell cache. Business data remains in localStorage.
+- PWA manifest and service worker have been removed; Servixa runs as an online-only
+  web application with automatic cleanup of any previously installed service worker.
 
 ## Legal pages
 The application shows only three short links — **Privacy Policy**,
@@ -63,17 +75,29 @@ The application shows only three short links — **Privacy Policy**,
 ## Quick start
 ```bash
 npm install
-npm run dev        # http://localhost:5173
-npm run build      # strict TypeScript check + production build to dist/
-npm run preview    # serve the production build locally
+npm run dev        # http://localhost:5173 (includes /api/status & /version.json middleware)
+npm test           # Node built-in test suite (status API, auth, build & vercel.json checks)
+npm run build      # strict TypeScript check + production build + dist/version.json
+npm run preview    # serve the production build locally with runtime API middleware
 ```
 
-### Deploy to Vercel (only deployment target)
-1. Push this folder to a Git repo, excluding `node_modules/` and `dist/`.
-2. Vercel → Add New Project → import the repo (Vite preset; `vercel.json` already sets
-   build command, output directory, SPA rewrites and security headers).
-3. No environment variables are required for this edition (see `.env.example`).
-4. Deploy. Each visitor's data stays in their own browser unless they export a backup.
+### Deploy to Vercel (GitHub → Vercel)
+1. Push this repository to GitHub (excluding `node_modules/`, `dist/`, and `.env*`).
+2. Vercel → Add New Project → import the repo (`vercel.json` configures build command,
+   output directory `dist`, SPA rewrites excluding `/api/*` & `/version.json`, security
+   headers, immutable `/assets/*` caching, and `no-store` headers on HTML/version/API).
+3. Connect **Vercel KV** or **Upstash Redis** in the Vercel dashboard (sets
+   `KV_REST_API_URL` / `KV_REST_API_TOKEN` or `UPSTASH_REDIS_REST_*` automatically).
+4. Add `ADMIN_CONTROL_SECRET` (minimum 16 random characters, e.g. `openssl rand -hex 24`)
+   as a **server-side** Vercel Environment Variable (do **not** prefix with `VITE_`).
+5. Deploy. Toggle `ACTIVE` / `PAUSED` anytime from **Settings → Remote Application Status**
+   or via:
+   ```bash
+   curl -X POST https://<your-domain>/api/admin/status \
+     -H "Authorization: Bearer $ADMIN_CONTROL_SECRET" \
+     -H "Content-Type: application/json" \
+     -d '{"status":"PAUSED","message":"Scheduled maintenance"}'
+   ```
 
 ## Implemented modules
 | Module | Implementation |
